@@ -22,8 +22,9 @@ from hatched_archicad import (  # noqa: E402
 )
 
 LINK = re.compile(r"https://[^/\s]+/api/archicad/[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+")
-# Die DXF von Hatched ist in mm, Archicad rechnet in Meter.
-UNIT = 0.001
+# Die DXF von Hatched ist in mm, Archicad rechnet in Meter. Doppelt so gross wie die DXF, weil die
+# Schraffuren in Archicad sonst zu klein wirken (Wunsch des Betreibers 2026-11-29).
+UNIT = 0.002
 
 
 # ---------------------------------------------------------------- Meldungen
@@ -178,7 +179,7 @@ def main():
     except RuntimeError as error:
         tell(str(error), error=True)
         return
-    tell(f"„{fill}“ ist jetzt unter den Füllungen in Archicad.")
+    tell(f"✓ Erfolgreich importiert\n\n„{fill}“ ist jetzt unter den Füllungen in Archicad.")
 
 
 if __name__ == "__main__":
