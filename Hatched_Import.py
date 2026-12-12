@@ -149,8 +149,73 @@ def download(link):
     return name, path
 
 
+# ---------------------------------------------------------------- Teamwork
+
+# So heissen die Füllungen als reservierbare Gruppe in Teamwork (Archicad-Schnittstelle).
+FILLS = "FillTypes"
+SEND_HINT = "Damit das Team sie sieht, in der Teamwork-Palette auf „Senden“ klicken."
+
+
+def user_names(answer):
+    """Namen der Nutzer, die die Füllungen reserviert haben, aus einer Antwort von Tapir."""
+    names = [user.get("userName") for user in answer.get("conflicts", []) if user.get("userName")]
+    return ", ".join(names) or "jemand anderem"
+
+
+def fills_status(port):
+    """Teamwork-Stand der Füllungen und wer sie hält; Stand None, wenn Tapir das nicht kann (vor 1.7.1)."""
+    try:
+        answer = tapir(port, "GetLockableObjectSetStatus", {"objectSetName": FILLS})
+    except (RuntimeError, KeyError):
+        return None, ""
+    return answer.get("status"), user_names(answer)
+
+
+def reserve_fills(port):
+    """Reserviert die Füllungen; wirft mit verständlicher Meldung, wenn es nicht geht."""
+    answer = tapir(port, "ReserveLockableObjectSet", {"objectSetName": FILLS})
+    if answer.get("executionResult", {}).get("success"):
+        return
+    if answer.get("conflicts"):
+        raise RuntimeError(f"Die Füllungen sind in Teamwork von {user_names(answer)} reserviert. "
+                           "Bitte um Freigabe fragen und dann noch einmal importieren.")
+    raise RuntimeError("Die Füllungen liessen sich in Teamwork nicht reservieren. Vielleicht fehlt "
+                       "im Projekt das Recht, Füllungen anzulegen oder zu ändern.")
+
+
+def prepare_teamwork(port):
+    """True im Teamwork-Projekt (Füllungen dann reserviert), False ohne Teamwork, None wenn unbekannt."""
+    status, names = fills_status(port)
+    if status is None:
+        return None
+    if status == "NotExist":
+        return False
+    if status == "Locked":
+        raise RuntimeError(f"Die Füllungen sind in Teamwork von {names} reserviert. "
+                           "Bitte um Freigabe fragen und dann noch einmal importieren.")
+    if status == "NotAvailable":
+        raise RuntimeError("Der Teamwork-Server ist nicht erreichbar. Bitte wieder verbinden "
+                           "und dann noch einmal importieren.")
+    if status == "Free":
+        reserve_fills(port)
+    return True
+
+
+def teamwork_hint(teamwork):
+    """Zusatz zur Fehlermeldung von CreateFills, je nachdem, was über Teamwork bekannt ist."""
+    if teamwork:
+        return ("\n\nIm Teamwork-Projekt fehlt vielleicht das Recht, Füllungen anzulegen "
+                "oder gleichnamige zu überschreiben.")
+    if teamwork is None:
+        return ("\n\nFalls das ein Teamwork-Projekt ist: in der Teamwork-Palette die Füllungen "
+                "reservieren und dann noch einmal importieren.")
+    return ""
+
+
+# ---------------------------------------------------------------- Anlegen
+
 def bring_to_archicad(port, link):
-    """Holt die Schraffur und legt sie als „Hatched <Name>“ an; gibt den Namen zurück."""
+    """Holt die Schraffur und legt sie als „Hatched <Name>“ an; gibt (Name, Teamwork ja/nein) zurück."""
     name, path = download(link)
     try:
         segments, circles, frame = read_dxf(path)
@@ -160,8 +225,12 @@ def bring_to_archicad(port, link):
         raise RuntimeError("Die Schraffur enthält keine Linien.")
     size = tile_size(segments, frame, None)
     fill = f"Hatched {name}"
-    create_fill(port, fill_data(fill, segments, circles, size, UNIT))
-    return fill
+    teamwork = prepare_teamwork(port)
+    try:
+        create_fill(port, fill_data(fill, segments, circles, size, UNIT))
+    except RuntimeError as error:
+        raise RuntimeError(str(error) + teamwork_hint(teamwork))
+    return fill, bool(teamwork)
 
 
 def main():
@@ -175,11 +244,12 @@ def main():
         tell("Kein Link von hatched.tech gefunden. Bitte dort „In Archicad importieren“ wählen.", error=True)
         return
     try:
-        fill = bring_to_archicad(port, link)
+        fill, teamwork = bring_to_archicad(port, link)
     except RuntimeError as error:
         tell(str(error), error=True)
         return
-    tell(f"✓ Erfolgreich importiert\n\n„{fill}“ ist jetzt unter den Füllungen in Archicad.")
+    extra = f"\n\n{SEND_HINT}" if teamwork else ""
+    tell(f"✓ Erfolgreich importiert\n\n„{fill}“ ist jetzt unter den Füllungen in Archicad.{extra}")
 
 
 if __name__ == "__main__":
