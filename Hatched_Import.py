@@ -153,7 +153,17 @@ def download(link):
 
 # So heissen die Füllungen als reservierbare Gruppe in Teamwork (Archicad-Schnittstelle).
 FILLS = "FillTypes"
-SEND_HINT = "Damit das Team sie sieht, in der Teamwork-Palette auf „Senden“ klicken."
+SEND_HINT = ("Damit das Team sie sieht, in der Teamwork-Palette auf „Senden“ klicken. Danach die "
+             "Füllungen freigeben, sonst kann niemand sonst im Team Füllungen anlegen oder ändern.")
+TAPIR_RELEASES = "https://github.com/ENZYME-APD/tapir-archicad-automation/releases"
+
+
+def is_teamwork(port):
+    """True oder False je nach Projekt; None, wenn Tapir das nicht sagen kann (vor 1.7.3)."""
+    try:
+        return bool(tapir(port, "GetTeamworkStatus")["isShared"])
+    except (RuntimeError, KeyError, TypeError):
+        return None
 
 
 def user_names(answer):
@@ -185,6 +195,8 @@ def reserve_fills(port):
 
 def prepare_teamwork(port):
     """True im Teamwork-Projekt (Füllungen dann reserviert), False ohne Teamwork, None wenn unbekannt."""
+    if is_teamwork(port) is False:
+        return False
     status, names = fills_status(port)
     if status is None:
         return None
@@ -208,7 +220,8 @@ def teamwork_hint(teamwork):
                 "oder gleichnamige zu überschreiben.")
     if teamwork is None:
         return ("\n\nFalls das ein Teamwork-Projekt ist: in der Teamwork-Palette die Füllungen "
-                "reservieren und dann noch einmal importieren.")
+                "reservieren und dann noch einmal importieren. Oder Tapir aktualisieren, dann "
+                f"reserviert Hatched die Füllungen selbst: {TAPIR_RELEASES}")
     return ""
 
 
