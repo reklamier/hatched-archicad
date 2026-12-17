@@ -18,7 +18,7 @@ import json
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "tools"))
 from hatched_archicad import (  # noqa: E402
-    check_tapir, create_fill, fill_data, find_archicad, read_dxf, tile_size,
+    check_tapir, create_fill, fill_data, find_archicad, read_dxf, tapir, tile_size,
 )
 
 LINK = re.compile(r"https://[^/\s]+/api/archicad/[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+")
